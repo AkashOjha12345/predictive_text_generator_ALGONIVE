@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Predictive Text Generator</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="container">
+
+    <!-- ── Header ── -->
+    <div class="header">
+        <h1>🔤 Predictive Text Generator</h1>
+        <p class="subtitle">NLP-powered next-word prediction using Markov Chain n-gram model</p>
+    </div>
+
+    <!-- ── Prediction Section ── -->
+    <section class="card">
+
+        <h2>Next Word Prediction</h2>
+        <p class="hint">Type a sentence and get context-aware word suggestions.</p>
+
+        <div class="input-row">
+            <input
+                type="text"
+                id="textInput"
+                placeholder="e.g. machine learning is..."
+                autocomplete="off"
+                spellcheck="false"
+            />
+            <button id="predictBtn" onclick="getPredictions()">Predict</button>
+        </div>
+
+        <!-- Suggestion chips -->
+        <div class="chips-label" id="chipsLabel" style="display:none;">
+            Suggestions — click to append:
+        </div>
+        <div class="chips" id="chips"></div>
+
+        <!-- Composed sentence display -->
+        <div class="composed" id="composedBox" style="display:none;">
+            <span class="composed-label">Composed text:</span>
+            <span id="composedText"></span>
+            <button class="clear-btn" onclick="clearAll()" title="Clear">✕</button>
+        </div>
+
+        <!-- Status / error -->
+        <div class="status" id="status"></div>
+
+    </section>
+
+    <!-- ── Custom Dictionary Section ── -->
+    <section class="card">
+
+        <h2>Add Custom Dictionary Text</h2>
+        <p class="hint">
+            Add your own sentences to train the model on your vocabulary.
+            The model retrains automatically after each addition.
+        </p>
+
+        <textarea
+            id="customText"
+            placeholder="e.g. I enjoy building AI projects with Python and Flask..."
+            rows="4"
+        ></textarea>
+
+        <button id="addBtn" onclick="addCustomText()">Add &amp; Retrain</button>
+
+        <div class="status" id="addStatus"></div>
+
+    </section>
+
+    <!-- ── Info Section ── -->
+    <section class="info-bar">
+        <div class="info-item">
+            <span class="info-icon">🧠</span>
+            <span>Markov Chain<br><small>n-gram model</small></span>
+        </div>
+        <div class="info-item">
+            <span class="info-icon">📖</span>
+            <span>Context-aware<br><small>up to trigram</small></span>
+        </div>
+        <div class="info-item">
+            <span class="info-icon">⚖️</span>
+            <span>Frequency-weighted<br><small>smart ranking</small></span>
+        </div>
+        <div class="info-item">
+            <span class="info-icon">✏️</span>
+            <span>Custom dataset<br><small>live retraining</small></span>
+        </div>
+    </section>
+
+</div>
+
+<script>
+    const textInput   = document.getElementById("textInput");
+    const chips       = document.getElementById("chips");
+    const chipsLabel  = document.getElementById("chipsLabel");
+    const composedBox = document.getElementById("composedBox");
+    const composedTxt = document.getElementById("composedText");
+    const status      = document.getElementById("status");
+    const addStatus   = document.getElementById("addStatus");
+
+    // Allow Enter key to trigger prediction
+    textInput.addEventListener("keydown", e => {
+        if (e.key === "Enter") getPredictions();
+    });
+
+    // Live prediction as user types (debounced)
+    let debounceTimer;
+    textInput.addEventListener("input", () => {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+            if (textInput.value.trim().length >= 2) getPredictions();
+        }, 400);
+    });
+
+    async function getPredictions() {
+        const text = textInput.value.trim();
+        if (!text) {
+            showStatus(status, "Please enter some text first.", "error");
+            return;
+        }
+
+        document.getElementById("predictBtn").textContent = "...";
+        clearStatus(status);
+        chips.innerHTML = "";
+        chipsLabel.style.display = "none";
+
+        try {
+            const res  = await fetch("/predict", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text })
+            });
+            const data = await res.json();
+
+            if (data.error) {
+                showStatus(status, data.error, "error");
+            } else if (!data.predictions || data.predictions.length === 0) {
+                showStatus(status, "No predictions found. Try adding more text to the dataset.", "error");
+            } else {
+                renderChips(data.predictions);
+                updateComposed(text);
+            }
+        } catch (err) {
+            showStatus(status, "Something went wrong. Please try again.", "error");
+        } finally {
+            document.getElementById("predictBtn").textContent = "Predict";
+        }
+    }
+
+    function renderChips(words) {
+        chips.innerHTML = "";
+        chipsLabel.style.display = "block";
+        words.forEach(word => {
+            const btn = document.createElement("button");
+            btn.className = "chip";
+            btn.textContent = word;
+            btn.onclick = () => appendWord(word);
+            chips.appendChild(btn);
+        });
+    }
+
+    function appendWord(word) {
+        const current = textInput.value.trimEnd();
+        textInput.value = current ? current + " " + word : word;
+        updateComposed(textInput.value);
+        getPredictions();
+        textInput.focus();
+    }
+
+    function updateComposed(text) {
+        if (text.trim()) {
+            composedBox.style.display = "flex";
+            composedTxt.textContent   = text;
+        }
+    }
+
+    function clearAll() {
+        textInput.value = "";
+        chips.innerHTML = "";
+        chipsLabel.style.display = "none";
+        composedBox.style.display = "none";
+        clearStatus(status);
+        textInput.focus();
+    }
+
+    async function addCustomText() {
+        const customText = document.getElementById("customText").value.trim();
+        if (!customText) {
+            showStatus(addStatus, "Please enter text to add.", "error");
+            return;
+        }
+
+        const btn = document.getElementById("addBtn");
+        btn.textContent = "Retraining...";
+        btn.disabled    = true;
+        clearStatus(addStatus);
+
+        try {
+            const res  = await fetch("/add", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ custom_text: customText })
+            });
+            const data = await res.json();
+
+            if (data.success) {
+                showStatus(addStatus, data.message, "success");
+                document.getElementById("customText").value = "";
+            } else {
+                showStatus(addStatus, data.message, "error");
+            }
+        } catch (err) {
+            showStatus(addStatus, "Something went wrong. Please try again.", "error");
+        } finally {
+            btn.textContent = "Add & Retrain";
+            btn.disabled    = false;
+        }
+    }
+
+    function showStatus(el, msg, type) {
+        el.textContent  = msg;
+        el.className    = "status " + type;
+    }
+
+    function clearStatus(el) {
+        el.textContent = "";
+        el.className   = "status";
+    }
+</script>
+
+</body>
+</html>

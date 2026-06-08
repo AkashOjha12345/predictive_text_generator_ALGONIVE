@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AlgoBot - AI Chatbot</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <div class="container">
+
+        <div class="chat-header">
+            <div class="bot-avatar">🤖</div>
+            <div class="header-info">
+                <h1>AlgoBot</h1>
+                <span class="status">● Online</span>
+            </div>
+        </div>
+
+        <div class="chat-window" id="chatWindow">
+
+            <!-- Welcome message -->
+            <div class="message bot-message">
+                <div class="bubble">
+                    Hello! I'm <strong>AlgoBot</strong>, your AI assistant. I can help you with
+                    orders, payments, account issues, and much more. How can I assist you today?
+                </div>
+                <span class="timestamp" id="welcomeTime"></span>
+            </div>
+
+        </div>
+
+        <div class="quick-replies">
+            <button class="quick-btn" onclick="sendQuick('Track my order')">Track Order</button>
+            <button class="quick-btn" onclick="sendQuick('I need a refund')">Refund</button>
+            <button class="quick-btn" onclick="sendQuick('Payment issue')">Payment</button>
+            <button class="quick-btn" onclick="sendQuick('Contact support')">Contact Us</button>
+        </div>
+
+        <form class="chat-form" id="chatForm" onsubmit="sendMessage(event)">
+            <input
+                type="text"
+                id="userInput"
+                placeholder="Type your message..."
+                autocomplete="off"
+                required
+            />
+            <button type="submit" id="sendBtn" aria-label="Send message">
+                &#9658;
+            </button>
+        </form>
+
+    </div>
+
+    <script>
+        // Set welcome message timestamp
+        document.getElementById("welcomeTime").textContent = getTime();
+
+        function getTime() {
+            const now = new Date();
+            return now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        }
+
+        function appendMessage(text, sender) {
+            const chatWindow = document.getElementById("chatWindow");
+
+            const wrapper = document.createElement("div");
+            wrapper.classList.add("message", sender === "user" ? "user-message" : "bot-message");
+
+            const bubble = document.createElement("div");
+            bubble.classList.add("bubble");
+            bubble.textContent = text;
+
+            const timestamp = document.createElement("span");
+            timestamp.classList.add("timestamp");
+            timestamp.textContent = getTime();
+
+            wrapper.appendChild(bubble);
+            wrapper.appendChild(timestamp);
+            chatWindow.appendChild(wrapper);
+
+            // Scroll to bottom
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        function showTyping() {
+            const chatWindow = document.getElementById("chatWindow");
+
+            const wrapper = document.createElement("div");
+            wrapper.classList.add("message", "bot-message");
+            wrapper.id = "typingIndicator";
+
+            const bubble = document.createElement("div");
+            bubble.classList.add("bubble", "typing");
+            bubble.innerHTML = "<span></span><span></span><span></span>";
+
+            wrapper.appendChild(bubble);
+            chatWindow.appendChild(wrapper);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        function removeTyping() {
+            const indicator = document.getElementById("typingIndicator");
+            if (indicator) indicator.remove();
+        }
+
+        async function sendMessage(event) {
+            if (event) event.preventDefault();
+
+            const input = document.getElementById("userInput");
+            const message = input.value.trim();
+            if (!message) return;
+
+            appendMessage(message, "user");
+            input.value = "";
+
+            showTyping();
+
+            try {
+                const response = await fetch("/chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ message: message }),
+                });
+
+                const data = await response.json();
+                removeTyping();
+                appendMessage(data.response, "bot");
+
+            } catch (error) {
+                removeTyping();
+                appendMessage("Sorry, something went wrong. Please try again.", "bot");
+            }
+        }
+
+        function sendQuick(text) {
+            document.getElementById("userInput").value = text;
+            sendMessage(null);
+        }
+    </script>
+
+</body>
+</html>
